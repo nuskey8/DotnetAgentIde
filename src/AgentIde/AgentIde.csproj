@@ -1,0 +1,34 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>dotnet-ide</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <CopyOutputSymbolsToPublishDirectory Condition="'$(Configuration)' == 'Release'"
+      >false</CopyOutputSymbolsToPublishDirectory>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>dotnet-ide</PackageId>
+    <ToolCommandName>dotnet-ide</ToolCommandName>
+    <RuntimeIdentifiers>linux-x64;linux-arm64;osx-x64;osx-arm64;win-x64;win-arm64</RuntimeIdentifiers>
+    <Title>dotnet ide</Title>
+    <Description>Roslyn-powered C# code navigation and semantic rename for coding agents. Find definitions, references and implementations from the command line with structured JSON output.</Description>
+    <PackageTags>dotnet-tool;csharp;roslyn;cli;agent;code-navigation;refactoring;nativeaot</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ConsoleAppFramework" Version="5.8.1" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
+    <PackageReference Include="Spectre.Console" Version="0.54.0" />
+  </ItemGroup>
+</Project>

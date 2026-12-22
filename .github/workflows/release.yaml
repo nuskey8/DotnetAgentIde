@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Verify release version
+        shell: bash
+        run: |
+          version=$(dotnet msbuild src/AgentIde -getProperty:PackageVersion | tr -d '\r')
+          test "$GITHUB_REF_NAME" = "v$version"
+      - run: dotnet test --project tests/AgentIde.Tests -c Release
+      - run: dotnet pack src/AgentIde -c Release -m:1
+      - name: Install and run the packaged tool
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          dotnet tool install dotnet-ide --version $version --add-source ./artifacts/package/release --tool-path ./artifacts/tools
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH = (Resolve-Path ./artifacts/tools).Path + [IO.Path]::PathSeparator + $env:PATH
+          dotnet ide --help
+      - name: Verify compatibility with the .NET 10 SDK
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          jq '.sdk = {version: "10.0.100", rollForward: "latestFeature"}' global.json > global.tmp
+          mv global.tmp global.json
+          dotnet test --project tests/AgentIde.Tests -c Release
+          dotnet tool install dotnet-ide --version "${GITHUB_REF_NAME#v}" --add-source ./artifacts/package/release --tool-path ./artifacts/tools10
+          PATH="$PWD/artifacts/tools10:$PATH" dotnet ide --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.os }}
+          path: artifacts/package/release/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    needs: pack
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+      - name: Collect all native packages and one tool manifest
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          mkdir dist
+          for rid in linux-x64 linux-arm64 osx-x64 osx-arm64 win-x64 win-arm64; do
+            cp packages/*/dotnet-ide."$rid"."$version".nupkg dist/
+          done
+          cp "packages/packages-ubuntu-24.04/dotnet-ide.$version.nupkg" dist/
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: nuskey
+      - name: Publish native packages before the tool manifest
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          for package in dist/dotnet-ide.*-*."$version".nupkg "dist/dotnet-ide.$version.nupkg"; do
+            dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+          done

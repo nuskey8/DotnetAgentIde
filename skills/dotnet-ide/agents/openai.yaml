@@ -1,0 +1,4 @@
+interface:
+  display_name: "dotnet ide"
+  short_description: "Navigate C# symbols and preview semantic renames"
+  default_prompt: "Use $dotnet-ide to find a C# method’s definition and references, then assess the impact of renaming it."
