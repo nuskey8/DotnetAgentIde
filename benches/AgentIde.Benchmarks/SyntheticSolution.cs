@@ -181,7 +181,7 @@ internal sealed class SyntheticSolution : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        info.Environment["DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER"] = "1";
+        info.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
         info.ArgumentList.Add("restore");
         info.ArgumentList.Add(solutionPath);
         info.ArgumentList.Add("-m:1");
