@@ -14,7 +14,8 @@ internal static class CommandRunner
         string? output = null,
         int offset = 0,
         int limit = int.MaxValue,
-        View view = View.List
+        View view = View.List,
+        bool parseDocumentation = false
     )
     {
         try
@@ -23,7 +24,7 @@ internal static class CommandRunner
                 throw new ArgumentException("Expected --offset >= 0 and --limit >= 1");
             if (json && (jsonl || output != null))
                 throw new ArgumentException("Choose --json or JSONL output");
-            var results = query(new SymbolIndex(Workspace.Load(project)));
+            var results = query(new SymbolIndex(Workspace.Load(project, parseDocumentation)));
             Output.Write(results.Skip(offset).Take(limit), json, jsonl, output, view);
             return 0;
         }

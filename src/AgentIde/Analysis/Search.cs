@@ -13,12 +13,26 @@ internal sealed class Search(SymbolIndex index)
 
     public IEnumerable<Hit> Diagnostics(string? path)
     {
-        var file = path == null ? null : index.FileTree(path);
+        if (path != null)
+        {
+            var file = index.FileTree(path);
+            foreach (var diagnostic in index.Compilation.GetSemanticModel(file).GetDiagnostics())
+                if (
+                    diagnostic.Severity >= DiagnosticSeverity.Warning
+                    && diagnostic.Location.SourceTree == file
+                )
+                    yield return Hit.At(
+                        diagnostic.Location,
+                        diagnostic.Severity.ToString(),
+                        $"{diagnostic.Id} {diagnostic.GetMessage()}"
+                    );
+            yield break;
+        }
+
         foreach (var diagnostic in index.Compilation.GetDiagnostics())
             if (
                 diagnostic.Severity >= DiagnosticSeverity.Warning
-                && diagnostic.Location.SourceTree is { FilePath.Length: > 0 } source
-                && (file == null || source == file)
+                && diagnostic.Location.SourceTree is { FilePath.Length: > 0 }
             )
                 yield return Hit.At(
                     diagnostic.Location,
@@ -39,9 +53,12 @@ internal sealed class Search(SymbolIndex index)
         var pattern = query ?? "";
         if (documentation)
             pattern = pattern.Trim('*');
-        foreach (
-            var (symbol, location) in index.Declarations(path == null ? null : index.FileTree(path))
-        )
+        var targetFile = path == null ? null : index.FileTree(path);
+        var declarations =
+            pattern.Length > 0 && !references
+                ? index.Declarations(targetFile, pattern)
+                : index.Declarations(targetFile);
+        foreach (var (symbol, location) in declarations)
         {
             var detail = symbol.ToDisplayString();
             var doc = documentation ? symbol.GetDocumentationCommentXml()?.Trim() : null;

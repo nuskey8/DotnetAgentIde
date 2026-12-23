@@ -97,7 +97,8 @@ public sealed class SearchCommands
                         : new Search(index).List(query: query, documentation: true)
                 ),
             offset: offset,
-            limit: limit
+            limit: limit,
+            parseDocumentation: !external
         );
 
     /// <summary>Count references to public APIs in this compilation.</summary>
