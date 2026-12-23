@@ -24,7 +24,8 @@ public class CacheTests
     public async Task SolutionUsesArtifactsObjCacheAndStaysAccurate()
     {
         var root = RepoRoot();
-        var slnx = Path.Combine(root, "DotnetAgentIde.slnx");
+        var agentProj = Path.Combine(root, "src", "AgentIde", "AgentIde.csproj");
+        var testProj = Path.Combine(root, "tests", "AgentIde.Tests", "AgentIde.Tests.csproj");
         var agentCache = Path.Combine(
             root,
             "artifacts",
@@ -45,6 +46,17 @@ public class CacheTests
             File.Delete(testCache);
 
         using var workspace = new TemporaryWorkspace();
+        // Limit to restored projects so running only AgentIde.Tests does not fail on optional projects.
+        var slnx = Path.Combine(workspace.Root, "Test.slnx");
+        File.WriteAllText(
+            slnx,
+            $"""
+            <Solution>
+              <Project Path="{agentProj}" />
+              <Project Path="{testProj}" />
+            </Solution>
+            """
+        );
         var first = await workspace.Run(
             "definition",
             "ProjectGraph.Paths",
