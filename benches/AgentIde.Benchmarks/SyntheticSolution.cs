@@ -203,16 +203,16 @@ internal sealed class SyntheticSolution : IDisposable
 
     static string GenerateModelFile(string ns, string typeName, int index) =>
         $$"""
-        namespace {{ns}};
+            namespace {{ns}};
 
-        /// <summary>Generated core model {{index}}.</summary>
-        public sealed record {{typeName}}(int Id, string Name, DateTimeOffset CreatedAt)
-        {
-            public string Summary() => $"{Id}:{Name}";
-            public bool IsValid() => Id >= 0 && !string.IsNullOrWhiteSpace(Name);
-            public {{typeName}} Rename(string next) => this with { Name = next };
-        }
-        """;
+            /// <summary>Generated core model {{index}}.</summary>
+            public sealed record {{typeName}}(int Id, string Name, DateTimeOffset CreatedAt)
+            {
+                public string Summary() => $"{Id}:{Name}";
+                public bool IsValid() => Id >= 0 && !string.IsNullOrWhiteSpace(Name);
+                public {{typeName}} Rename(string next) => this with { Name = next };
+            }
+            """;
 
     static string GenerateModuleFile(
         string ns,
@@ -248,7 +248,9 @@ internal sealed class SyntheticSolution : IDisposable
         sb.AppendLine("    }");
         sb.AppendLine();
         sb.AppendLine("    public int Process(string text) => text.Length + _seed;");
-        sb.AppendLine("    public CoreModel000 CreateModel(string name) => new(_seed, name, DateTimeOffset.UtcNow);");
+        sb.AppendLine(
+            "    public CoreModel000 CreateModel(string name) => new(_seed, name, DateTimeOffset.UtcNow);"
+        );
         sb.AppendLine("}");
 
         if (implementsInterface)
@@ -265,7 +267,9 @@ internal sealed class SyntheticSolution : IDisposable
             sb.AppendLine();
             sb.AppendLine($"public sealed class {typeName}Handler : HandlerBase");
             sb.AppendLine("{");
-            sb.AppendLine($"    public override string Handle(string payload) => $\"{typeName}:{{payload}}\";");
+            sb.AppendLine(
+                $"    public override string Handle(string payload) => $\"{typeName}:{{payload}}\";"
+            );
             sb.AppendLine("}");
         }
 

@@ -25,7 +25,13 @@ public class CacheTests
     {
         var root = RepoRoot();
         var slnx = Path.Combine(root, "DotnetAgentIde.slnx");
-        var agentCache = Path.Combine(root, "artifacts", "obj", "AgentIde", "dotnet-ide.cache.json");
+        var agentCache = Path.Combine(
+            root,
+            "artifacts",
+            "obj",
+            "AgentIde",
+            "dotnet-ide.cache.json"
+        );
         var testCache = Path.Combine(
             root,
             "artifacts",

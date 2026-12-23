@@ -197,7 +197,10 @@ internal static class ProjectCache
                     Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? ""
                 );
                 writer.WriteString("referenceDirectory", referenceDirectory);
-                writer.WriteNumber("dirTicks", Directory.GetLastWriteTimeUtc(referenceDirectory).Ticks);
+                writer.WriteNumber(
+                    "dirTicks",
+                    Directory.GetLastWriteTimeUtc(referenceDirectory).Ticks
+                );
                 WriteStringArray(writer, "references", references);
                 writer.WriteEndObject();
             }
@@ -223,7 +226,13 @@ internal static class ProjectCache
         // .NET UseArtifactsOutput=true standard layout: <root>/artifacts/obj/<ProjectName>/
         for (var current = projectDir; !string.IsNullOrEmpty(current); )
         {
-            var artifactsObj = Path.Combine(current, "artifacts", "obj", projectName, CacheFileName);
+            var artifactsObj = Path.Combine(
+                current,
+                "artifacts",
+                "obj",
+                projectName,
+                CacheFileName
+            );
             yield return artifactsObj;
             var parent = Path.GetDirectoryName(current);
             if (parent == current)
@@ -250,8 +259,7 @@ internal static class ProjectCache
             var path = item.GetProperty("path").GetString()!;
             if (
                 !Directory.Exists(path)
-                || Directory.GetLastWriteTimeUtc(path).Ticks
-                    != item.GetProperty("ticks").GetInt64()
+                || Directory.GetLastWriteTimeUtc(path).Ticks != item.GetProperty("ticks").GetInt64()
             )
                 return false;
         }

@@ -112,7 +112,10 @@ internal static class Workspace
 
     static ProjectSpec LoadProjectSpec(string project)
     {
-        if (!File.Exists(project) || !project.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+        if (
+            !File.Exists(project)
+            || !project.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
+        )
             throw new ArgumentException("Expected an existing .csproj");
 
         var fullPath = Path.GetFullPath(project);
@@ -144,8 +147,8 @@ internal static class Workspace
         var assembly = properties.GetProperty("AssemblyName").GetString()!;
         var executable =
             properties.GetProperty("OutputType").GetString()?.ToLowerInvariant()
-                is "exe"
-                    or "winexe";
+            is "exe"
+                or "winexe";
         Enum.TryParse(
             properties.GetProperty("Nullable").GetString(),
             true,
@@ -174,10 +177,12 @@ internal static class Workspace
 
         var baseIntermediate = properties.GetProperty("BaseIntermediateOutputPath").GetString();
         var assetsFile = properties.GetProperty("ProjectAssetsFile").GetString();
-        var allProjects = properties
-            .GetProperty("MSBuildAllProjects")
-            .GetString()
-            ?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        var allProjects =
+            properties
+                .GetProperty("MSBuildAllProjects")
+                .GetString()
+                ?.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            ?? [];
         var inputs = string.IsNullOrWhiteSpace(assetsFile)
             ? allProjects
             : [.. allProjects, assetsFile];
