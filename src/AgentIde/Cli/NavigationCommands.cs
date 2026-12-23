@@ -41,7 +41,8 @@ public sealed class NavigationCommands
                 overloads
                     ? new Navigation(index).Overloads(target)
                     : new Navigation(index).Hover(target),
-            view: overloads ? View.List : View.Source
+            view: overloads ? View.List : View.Source,
+            parseDocumentation: !overloads
         );
 
     /// <summary>Find symbol usages.</summary>

@@ -20,12 +20,20 @@ internal sealed class SymbolIndex(CSharpCompilation compilation)
         Trees.FirstOrDefault(t => t.FilePath == Path.GetFullPath(path))
         ?? throw new ArgumentException($"File outside compilation: {path}");
 
+    static bool ShouldDescendForDeclarations(SyntaxNode node) =>
+        node
+            is CompilationUnitSyntax
+                or BaseNamespaceDeclarationSyntax
+                or BaseTypeDeclarationSyntax
+                or BaseFieldDeclarationSyntax
+                or VariableDeclarationSyntax;
+
     public IEnumerable<(ISymbol Symbol, Location Location)> Declarations(SyntaxTree? file = null)
     {
         foreach (var tree in file == null ? Trees : [file])
         {
             var model = compilation.GetSemanticModel(tree);
-            foreach (var node in tree.GetRoot().DescendantNodes())
+            foreach (var node in tree.GetRoot().DescendantNodes(ShouldDescendForDeclarations))
             {
                 if (node is not MemberDeclarationSyntax and not VariableDeclaratorSyntax)
                     continue;
@@ -39,11 +47,108 @@ internal sealed class SymbolIndex(CSharpCompilation compilation)
         }
     }
 
+    public IEnumerable<(ISymbol Symbol, Location Location)> Declarations(
+        SyntaxTree? file,
+        string? textFilter
+    )
+    {
+        if (string.IsNullOrEmpty(textFilter))
+            return Declarations(file);
+
+        var tokens = ExtractRequiredTextTokens(textFilter);
+        if (tokens.Length == 0)
+            return Declarations(file);
+
+        return FilteredDeclarations(file, tokens);
+    }
+
+    IEnumerable<(ISymbol Symbol, Location Location)> FilteredDeclarations(
+        SyntaxTree? file,
+        string[] requiredTokens
+    )
+    {
+        foreach (var tree in file == null ? Trees : [file])
+        {
+            var text = tree.GetText().ToString();
+            var matched = true;
+            foreach (var token in requiredTokens)
+            {
+                if (!text.Contains(token, StringComparison.OrdinalIgnoreCase))
+                {
+                    matched = false;
+                    break;
+                }
+            }
+            if (!matched)
+                continue;
+
+            var model = compilation.GetSemanticModel(tree);
+            foreach (var node in tree.GetRoot().DescendantNodes(ShouldDescendForDeclarations))
+            {
+                if (node is not MemberDeclarationSyntax and not VariableDeclaratorSyntax)
+                    continue;
+                var symbol = model.GetDeclaredSymbol(node);
+                if (symbol == null || symbol.Kind == SymbolKind.Local)
+                    continue;
+                foreach (var location in symbol.Locations)
+                    if (location.SourceTree == tree && node.Span.Contains(location.SourceSpan))
+                        yield return (symbol, location);
+            }
+        }
+    }
+
+    static string[] ExtractRequiredTextTokens(string pattern)
+    {
+        var tokens = new List<string>();
+        int start = -1;
+        for (int i = 0; i <= pattern.Length; i++)
+        {
+            var isIdentChar = i < pattern.Length && (char.IsLetterOrDigit(pattern[i]) || pattern[i] == '_');
+            if (isIdentChar)
+            {
+                if (start < 0)
+                    start = i;
+            }
+            else if (start >= 0)
+            {
+                var token = pattern[start..i];
+                if (!IsTypeAliasKeyword(token))
+                    tokens.Add(token);
+                start = -1;
+            }
+        }
+        return [.. tokens];
+    }
+
+    static bool IsTypeAliasKeyword(string token) =>
+        token.ToLowerInvariant()
+            is "bool"
+                or "byte"
+                or "sbyte"
+                or "char"
+                or "decimal"
+                or "double"
+                or "float"
+                or "int"
+                or "uint"
+                or "nint"
+                or "nuint"
+                or "long"
+                or "ulong"
+                or "short"
+                or "ushort"
+                or "object"
+                or "string"
+                or "void"
+                or "dynamic";
+
     public ISymbol[] Matches(string query)
     {
         var key = query.Replace(", ", ",");
-        return Declarations()
-            .Select(d => d.Symbol)
+        var simpleName = ExtractSimpleName(query);
+        var candidates =
+            simpleName != null ? DeclarationsByName(simpleName) : Declarations().Select(d => d.Symbol);
+        return candidates
             .Where(s =>
             {
                 var display = s.ToDisplayString().Replace(", ", ",");
@@ -61,6 +166,63 @@ internal sealed class SymbolIndex(CSharpCompilation compilation)
             .Distinct(SymbolEqualityComparer.Default)
             .ToArray();
     }
+
+    IEnumerable<ISymbol> DeclarationsByName(string simpleName)
+    {
+        foreach (var tree in Trees)
+        {
+            if (!tree.GetText().ToString().Contains(simpleName, StringComparison.Ordinal))
+                continue;
+            SemanticModel? model = null;
+            foreach (var node in tree.GetRoot().DescendantNodes(ShouldDescendForDeclarations))
+            {
+                if (!MatchesDeclarationSyntax(node, simpleName))
+                    continue;
+                model ??= compilation.GetSemanticModel(tree);
+                var symbol = model.GetDeclaredSymbol(node);
+                if (symbol != null && symbol.Kind != SymbolKind.Local)
+                    yield return symbol;
+            }
+        }
+    }
+
+    static string? ExtractSimpleName(string query)
+    {
+        if (query.Contains('[') || query.Contains('~') || query.Contains("operator"))
+            return null;
+        var span = query.AsSpan();
+        var paren = span.IndexOf('(');
+        if (paren >= 0)
+            span = span[..paren];
+        var dot = span.LastIndexOf('.');
+        if (dot >= 0)
+            span = span[(dot + 1)..];
+        var generic = span.IndexOf('<');
+        if (generic >= 0)
+            span = span[..generic];
+        var candidate = span.Trim().ToString();
+        return candidate.Length > 0
+            && SyntaxFacts.IsValidIdentifier(candidate)
+            && SyntaxFacts.GetKeywordKind(candidate) == SyntaxKind.None
+            ? candidate
+            : null;
+    }
+
+    static bool MatchesDeclarationSyntax(SyntaxNode node, string simpleName) =>
+        node switch
+        {
+            BaseTypeDeclarationSyntax t => t.Identifier.ValueText == simpleName,
+            DelegateDeclarationSyntax d => d.Identifier.ValueText == simpleName,
+            MethodDeclarationSyntax m => m.Identifier.ValueText == simpleName,
+            PropertyDeclarationSyntax p => p.Identifier.ValueText == simpleName,
+            EventDeclarationSyntax e => e.Identifier.ValueText == simpleName,
+            ConstructorDeclarationSyntax c => c.Identifier.ValueText == simpleName,
+            EnumMemberDeclarationSyntax em => em.Identifier.ValueText == simpleName,
+            VariableDeclaratorSyntax v => v.Identifier.ValueText == simpleName,
+            BaseNamespaceDeclarationSyntax ns => ns.Name.ToString() == simpleName
+                || ns.Name.ToString().EndsWith("." + simpleName, StringComparison.Ordinal),
+            _ => false,
+        };
 
     public static bool IsLocation(string target) => target.Contains(':');
 
@@ -123,24 +285,132 @@ internal sealed class SymbolIndex(CSharpCompilation compilation)
 
     public IEnumerable<(ISymbol Target, Location Location)> References(string? filter = null)
     {
+        if (filter == null)
+        {
+            foreach (var tree in Trees)
+            {
+                var model = compilation.GetSemanticModel(tree);
+                foreach (var name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
+                    if (model.GetSymbolInfo(name).Symbol is { } target)
+                        yield return (Definition(target), name.Identifier.GetLocation());
+            }
+            yield break;
+        }
+
+        var candidateTrees = new List<(SyntaxTree Tree, string Text)>();
         foreach (var tree in Trees)
         {
-            var model = compilation.GetSemanticModel(tree);
-            foreach (var name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
+            var text = tree.GetText().ToString();
+            if (text.Contains(filter, StringComparison.Ordinal))
+                candidateTrees.Add((tree, text));
+        }
+
+        if (candidateTrees.Count == 0)
+            yield break;
+
+        if (candidateTrees.Count <= 3)
+        {
+            foreach (var (tree, text) in candidateTrees)
+            foreach (var hit in FindReferencesInTree(tree, text, filter))
+                yield return hit;
+            yield break;
+        }
+
+        var buckets = new List<(ISymbol Target, Location Location)>?[candidateTrees.Count];
+        Parallel.For(
+            0,
+            candidateTrees.Count,
+            i =>
             {
-                if (filter != null && name.Identifier.ValueText != filter)
-                    continue;
-                if (model.GetSymbolInfo(name).Symbol is { } target)
-                    yield return (Definition(target), name.Identifier.GetLocation());
+                var (tree, text) = candidateTrees[i];
+                List<(ISymbol, Location)>? list = null;
+                foreach (var hit in FindReferencesInTree(tree, text, filter))
+                    (list ??= []).Add(hit);
+                buckets[i] = list;
             }
+        );
+
+        foreach (var bucket in buckets)
+        {
+            if (bucket == null)
+                continue;
+            foreach (var hit in bucket)
+                yield return hit;
         }
     }
 
+    IEnumerable<(ISymbol Target, Location Location)> FindReferencesInTree(
+        SyntaxTree tree,
+        string text,
+        string filter
+    )
+    {
+        SyntaxNode? root = null;
+        SemanticModel? model = null;
+        int pos = 0;
+        int filterLen = filter.Length;
+        while ((pos = text.IndexOf(filter, pos, StringComparison.Ordinal)) >= 0)
+        {
+            var nextPos = pos + filterLen;
+            var leftOk = pos == 0 || !IsIdentifierPart(text[pos - 1]);
+            var rightOk = nextPos == text.Length || !IsIdentifierPart(text[nextPos]);
+            if (leftOk && rightOk)
+            {
+                root ??= tree.GetRoot();
+                var token = root.FindToken(pos);
+                if (
+                    token.Span.Contains(pos)
+                    && token.Parent is SimpleNameSyntax name
+                    && name.Identifier == token
+                    && token.ValueText == filter
+                )
+                {
+                    model ??= compilation.GetSemanticModel(tree);
+                    if (model.GetSymbolInfo(name).Symbol is { } target)
+                        yield return (Definition(target), token.GetLocation());
+                }
+            }
+            pos = nextPos;
+        }
+    }
+
+    static bool IsIdentifierPart(char c) => char.IsLetterOrDigit(c) || c == '_';
+
     public Dictionary<ISymbol, int> Counts()
     {
-        var counts = new Dictionary<ISymbol, int>(SymbolEqualityComparer.Default);
-        foreach (var (target, _) in References())
-            counts[target] = counts.GetValueOrDefault(target) + 1;
-        return counts;
+        if (Trees.Length <= 4)
+        {
+            var counts = new Dictionary<ISymbol, int>(SymbolEqualityComparer.Default);
+            foreach (var (target, _) in References())
+                counts[target] = counts.GetValueOrDefault(target) + 1;
+            return counts;
+        }
+
+        var locals = new Dictionary<ISymbol, int>[Trees.Length];
+        Parallel.For(
+            0,
+            Trees.Length,
+            i =>
+            {
+                var tree = Trees[i];
+                var model = compilation.GetSemanticModel(tree);
+                var local = new Dictionary<ISymbol, int>(SymbolEqualityComparer.Default);
+                foreach (var name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
+                {
+                    if (model.GetSymbolInfo(name).Symbol is { } target)
+                    {
+                        var def = Definition(target);
+                        local[def] = local.GetValueOrDefault(def) + 1;
+                    }
+                }
+                locals[i] = local;
+            }
+        );
+
+        var merged = new Dictionary<ISymbol, int>(SymbolEqualityComparer.Default);
+        foreach (var local in locals)
+        foreach (var (symbol, count) in local)
+            merged[symbol] = merged.GetValueOrDefault(symbol) + count;
+        return merged;
     }
 }
