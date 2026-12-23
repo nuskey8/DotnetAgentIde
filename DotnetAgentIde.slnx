@@ -5,4 +5,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/AgentIde.Tests/AgentIde.Tests.csproj" />
   </Folder>
+  <Folder Name="/benches/">
+    <Project Path="benches/AgentIde.Benchmarks/AgentIde.Benchmarks.csproj" />
+  </Folder>
 </Solution>
