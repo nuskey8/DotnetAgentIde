@@ -103,7 +103,8 @@ internal sealed class SymbolIndex(CSharpCompilation compilation)
         int start = -1;
         for (int i = 0; i <= pattern.Length; i++)
         {
-            var isIdentChar = i < pattern.Length && (char.IsLetterOrDigit(pattern[i]) || pattern[i] == '_');
+            var isIdentChar =
+                i < pattern.Length && (char.IsLetterOrDigit(pattern[i]) || pattern[i] == '_');
             if (isIdentChar)
             {
                 if (start < 0)
@@ -147,7 +148,9 @@ internal sealed class SymbolIndex(CSharpCompilation compilation)
         var key = query.Replace(", ", ",");
         var simpleName = ExtractSimpleName(query);
         var candidates =
-            simpleName != null ? DeclarationsByName(simpleName) : Declarations().Select(d => d.Symbol);
+            simpleName != null
+                ? DeclarationsByName(simpleName)
+                : Declarations().Select(d => d.Symbol);
         return candidates
             .Where(s =>
             {
@@ -201,7 +204,8 @@ internal sealed class SymbolIndex(CSharpCompilation compilation)
         if (generic >= 0)
             span = span[..generic];
         var candidate = span.Trim().ToString();
-        return candidate.Length > 0
+        return
+            candidate.Length > 0
             && SyntaxFacts.IsValidIdentifier(candidate)
             && SyntaxFacts.GetKeywordKind(candidate) == SyntaxKind.None
             ? candidate

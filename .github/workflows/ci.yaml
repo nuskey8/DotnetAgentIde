@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Restore local tools
+        run: dotnet tool restore
+      - name: Check formatting with CSharpier
+        run: dotnet csharpier check .
+
+  lint-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Restore
+        run: dotnet restore DotnetAgentIde.slnx
+      - name: Build (warnings as errors)
+        run: dotnet build DotnetAgentIde.slnx -c Release --no-restore -warnaserror
+      - name: Check code style
+        run: dotnet format style DotnetAgentIde.slnx --verify-no-changes --no-restore
+      - name: Run analyzers
+        run: dotnet format analyzers DotnetAgentIde.slnx --verify-no-changes --no-restore --severity warn
+      - name: Test
+        run: dotnet test --project tests/AgentIde.Tests -c Release --no-build
