@@ -10,7 +10,7 @@ internal static class Workspace
     internal static string Dotnet(params string[] args)
     {
         var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true };
-        info.Environment["DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER"] = "1";
+        info.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
         foreach (var arg in args)
             info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
